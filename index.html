@@ -5,6 +5,31 @@
 'use strict';
 const $=id=>document.getElementById(id), KEY='mahjong-journey-v1', configs=[ [4,4,0,'Iniciante'],[6,4,0,'Iniciante'],[8,4,0,'Iniciante'],[8,5,8,'Fácil'],[8,6,12,'Fácil'],[10,6,12,'Intermediário'],[10,6,24,'Intermediário'],[10,8,24,'Intermediário'],[12,8,24,'Avançado'],[12,8,32,'Avançado'],[12,8,40,'Especialista'],[12,8,48,'Especialista'] ];
 const faces=[...Array.from({length:9},(_,i)=>'d'+(i+1)),...Array.from({length:9},(_,i)=>'b'+(i+1)),...Array.from({length:9},(_,i)=>'c'+(i+1)),...['東','南','西','北','中','發','白','梅','蘭','菊','竹','春','夏','秋','冬'].map(x=>'h'+x)];
+const pictograms = new Map([
+  ["c1",["🍎","Maçã"]],
+  ["c2",["🍌","Banana"]],
+  ["c3",["🍇","Uvas"]],
+  ["c4",["🍍","Abacaxi"]],
+  ["c5",["🍉","Melancia"]],
+  ["c6",["🍓","Morango"]],
+  ["c7",["🍒","Cerejas"]],
+  ["c8",["🥝","Kiwi"]],
+  ["c9",["🍋","Limão"]],
+  ["h東",["🥕","Cenoura"]],
+  ["h南",["🌽","Milho"]],
+  ["h西",["🍆","Berinjela"]],
+  ["h北",["🥦","Brócolis"]],
+  ["h中",["🧄","Alho"]],
+  ["h發",["🥬","Folhas verdes"]],
+  ["h梅",["🫑","Pimentão"]],
+  ["h蘭",["🧅","Cebola"]],
+  ["h菊",["🍄","Cogumelo"]],
+  ["h竹",["🥔","Batata"]],
+  ["h春",["▲","Triângulo","#b32939"]],
+  ["h夏",["★","Estrela","#955100"]],
+  ["h秋",["◆","Losango","#632c9b"]],
+  ["h冬",["✚","Cruz","#134f82"]]
+]);
 let profile={unlocked:1,records:{},dim:true,sound:false},game, selected=null,hinted=[],modal=false,lastTick=Date.now();
 function mix(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function cfg(n){return configs[Math.min(n-1,configs.length-1)]}
@@ -17,8 +42,21 @@ function assign(a){let fpool=mix(faces).slice(0,36),solution=null;for(let attemp
 function save(){try{localStorage.setItem(KEY,JSON.stringify({profile,game}))}catch(e){}}
 function start(n,reset=false){const a=assign(geometry(n));game={level:n,initial:a.tiles.map(t=>({...t})),initialSolution:a.solution,tiles:a.tiles,solution:a.solution,history:[],seconds:0,assists:0,won:false};selected=null;hinted=[];lastTick=Date.now();save();render();notice('Encontre dois símbolos iguais que estejam livres.');closeDialog()}
 function restore(){try{let d=JSON.parse(localStorage.getItem(KEY));if(d?.profile)profile={...profile,...d.profile};if(d?.game?.tiles&&Array.isArray(d.game.initial)&&d.game.initial.length&&Number.isInteger(d.game.level)&&d.game.level>=1)game=d.game}catch(e){}if(!game)start(1);else{render();if(game.won)victory(false)}}
-function shape(face){let k=face[0],n=Number(face.slice(1)),s='';if(k==='d'||k==='b'){let cols=n===1?1:n<=4?2:3,rows=Math.ceil(n/cols);for(let i=0;i<n;i++){let row=Math.floor(i/cols),count=Math.min(cols,n-row*cols),x=30+(i%cols-(count-1)/2)*16,y=37+(row-(rows-1)/2)*19;if(k==='d'){let col=n===1?'#b53c35':(i%3===0?'#b53c35':i%3===1?'#246747':'#285b89');s+=`<circle cx="${x}" cy="${y}" r="${n===1?17:6}" fill="none" stroke="${col}" stroke-width="${n===1?4:3}"/><circle cx="${x}" cy="${y}" r="${n===1?6:2}" fill="${col}"/>`}else{s+=`<path d="M${x} ${y-7}v14 M${x-4} ${y-4}h8 M${x-4} ${y+3}h8" stroke="${i%3===0?'#b53c35':'#246747'}" stroke-width="3" stroke-linecap="round"/>`}}}else if(k==='c'){s=`<text x="30" y="30" text-anchor="middle" font-size="25" fill="#263e38" font-family="serif">${'一二三四五六七八九'[n-1]}</text><text x="30" y="58" text-anchor="middle" font-size="25" fill="#a93b32" font-family="serif">萬</text>`}else{let ch=face.slice(1);s=ch==='白'?'<rect x="10" y="12" width="40" height="50" rx="3" fill="none" stroke="#285b89" stroke-width="4"/>':`<text x="30" y="48" text-anchor="middle" font-size="37" font-weight="bold" font-family="serif" fill="${ch==='中'?'#ac302c':ch==='發'?'#246747':'#263e38'}">${ch}</text>`}return `<svg viewBox="0 0 60 74" aria-hidden="true">${s}</svg>`}
-function faceName(f){return f[0]==='d'?'Círculos '+f.slice(1):f[0]==='b'?'Bambus '+f.slice(1):f[0]==='c'?'Caracteres '+f.slice(1):f.slice(1)}
+function shape(face) {
+  const pictogram = pictograms.get(face);
+  if (pictogram) {
+    const [icon, , color] = pictogram;
+    const font = color ? 'system-ui, sans-serif' : 'Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, sans-serif';
+    return `<svg viewBox="0 0 60 74" aria-hidden="true"><text x="30" y="38" text-anchor="middle" dominant-baseline="central" font-size="49" fill="${color || '#263d37'}" font-family="${font}">${icon}</text></svg>`;
+  }
+  if (face === 'h白') return '<svg viewBox="0 0 60 74" aria-hidden="true"><rect x="10" y="12" width="40" height="50" rx="3" fill="none" stroke="#285b89" stroke-width="4"/></svg>';
+  let k=face[0],n=Number(face.slice(1)),s='';if(k==='d'||k==='b'){let cols=n===1?1:n<=4?2:3,rows=Math.ceil(n/cols);for(let i=0;i<n;i++){let row=Math.floor(i/cols),count=Math.min(cols,n-row*cols),x=30+(i%cols-(count-1)/2)*16,y=37+(row-(rows-1)/2)*19;if(k==='d'){let col=n===1?'#b53c35':(i%3===0?'#b53c35':i%3===1?'#246747':'#285b89');s+=`<circle cx="${x}" cy="${y}" r="${n===1?17:6}" fill="none" stroke="${col}" stroke-width="${n===1?4:3}"/><circle cx="${x}" cy="${y}" r="${n===1?6:2}" fill="${col}"/>`}else{s+=`<path d="M${x} ${y-7}v14 M${x-4} ${y-4}h8 M${x-4} ${y+3}h8" stroke="${i%3===0?'#b53c35':'#246747'}" stroke-width="3" stroke-linecap="round"/>`}}}
+  return `<svg viewBox="0 0 60 74" aria-hidden="true">${s}</svg>`}
+
+function faceName(face) {
+  if (face === 'h白') return 'Dragão branco';
+  return pictograms.get(face)?.[1] || (face[0] === 'd' ? 'Círculos ' : 'Bambus ') + face.slice(1);
+}
 function render(){if(!game)return;let a=game.tiles,base=game.initial,[w,h]=cfg(game.level),maxZ=Math.max(...base.map(t=>t.z)),arena=$('arena'),margin=14,step=Math.max(6,Math.min((arena.clientWidth-margin*2)/(w+.18*maxZ+.15),(arena.clientHeight-margin*2)/(h*1.2+.18*maxZ+.16))),bw=w*step+maxZ*step*.18+3,bh=h*step*1.2+maxZ*step*.18+5;let board=$('board');board.style.width=bw+'px';board.style.height=bh+'px';board.replaceChildren();let f=new Set(available(a).map(t=>t.id));for(const t of [...a].sort((a,b)=>a.z-b.z||a.y-b.y||a.x-b.x)){let b=document.createElement('button');b.className='tile'+(!f.has(t.id)&&profile.dim?' blocked':'')+(selected===t.id?' selected':'')+(hinted.includes(t.id)?' hint':'');b.style.cssText=`width:${step*.96}px;height:${step*1.15}px;left:${(t.x+t.z*.18)*step}px;top:${(t.y*1.2+(maxZ-t.z)*.18)*step}px;z-index:${1+t.z*100+Math.round(t.y*2)}`;b.setAttribute('aria-label',faceName(t.face)+(f.has(t.id)?', livre':', bloqueada'));b.innerHTML=shape(t.face);b.onclick=()=>choose(t.id,b);board.append(b)}$('remaining').textContent=a.length;$('pairs').textContent=pairList(a).length;$('levelLabel').textContent='Nível '+game.level;$('difficulty').textContent=cfg(game.level)[3];$('progress').style.width=(100*(1-a.length/base.length))+'%';$('undo').disabled=!game.history.length||game.won;$('hint').disabled=!a.length;$('shuffle').disabled=!a.length;clock()}
 function notice(s){$('notice').textContent=s}
 function beep(){if(!profile.sound)return;try{let ctx=new(window.AudioContext||window.webkitAudioContext)(),o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=520;g.gain.setValueAtTime(.06,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.13);o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.14);o.onended=()=>ctx.close()}catch(e){}}
