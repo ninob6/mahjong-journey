@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paciência · Klondike</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#234956,#101f30 80%);color:#fcf4df;font:16px system-ui,sans-serif;min-height:100vh}main{max-width:850px;margin:auto;padding:clamp(12px,3vw,32px)}header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}h1{font:clamp(36px,8vw,58px) Georgia,serif;margin:0;color:#ffe4ac}header p{margin:0;color:#c4dae0}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}button,select{font:inherit;cursor:pointer} .controls button,.controls select{min-height:42px;border:1px solid #7a98a1;border-radius:8px;background:#203a49;color:#fff7e4;padding:6px 10px}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #ffcd72;outline-offset:2px}.table{--gap:clamp(4px,1.5vw,14px);--step:clamp(19px,3.5vw,32px);--hidden:clamp(9px,1.7vw,17px);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--gap);align-items:start}.top{margin-bottom:clamp(15px,4vw,32px)}.pile{position:relative;min-width:0}.card,.slot{display:block;width:100%;aspect-ratio:5/7;border-radius:clamp(4px,1vw,10px);padding:0}.slot{border:1px dashed #91aab0;background:#112b3966;color:#bfd5d9;font-size:clamp(16px,4vw,36px)}.card{border:1px solid #dacdaf;background:#fff8e8;color:#172839;box-shadow:0 2px 5px #090e1b80;position:relative;text-align:left;font: bold clamp(12px,2.6vw,23px) Georgia,serif}.card.red{color:#a62542}.corner{position:absolute;top:3px;left:4px;white-space:nowrap}.pip{display:block;text-align:center;font-size:clamp(18px,5vw,43px)}.back{border:2px solid #ead7a9;background:repeating-linear-gradient(135deg,#33456e 0 5px,#435881 5px 9px);color:#fff0c0;text-align:center;font-size:clamp(17px,4vw,36px)}.column .card+.card{margin-top:calc(var(--step) - (100% * 1.4))}.column .back+.card{margin-top:calc(var(--hidden) - (100% * 1.4))}.column .card{z-index:1}.selected,.hint{outline:3px solid #ffc15f;outline-offset:-3px}.hint{outline-style:dashed}#status{min-height:1.5em;color:#ffe4ac;margin:14px 0}.help{color:#cee0e5;margin-top:20px}summary{cursor:pointer}.help p{max-width:60ch;line-height:1.5}
+</style>
+<main>
+<header><h1>Paciência</h1><p>Klondike <span aria-hidden="true">·</span> <span id="moves"></span></p></header>
+<div class="controls">
+<button id="new">Novo jogo</button><button id="undo">Desfazer</button><button id="hint">Dica</button>
+<select id="draw" aria-label="Cartas por compra"><option value="1">Comprar 1 carta</option><option value="3">Comprar 3 cartas</option></select>
+</div>
+<p id="status" role="status"></p>
+<div id="top" class="table top" aria-label="Monte, descarte e fundações"></div>
+<div id="board" class="table" aria-label="Sete colunas de cartas"></div>
+<details class="help"><summary>Como jogar</summary><p>Toque ou clique em uma carta e depois no destino. Nas colunas, monte sequências em ordem decrescente alternando as cores. Só um rei pode preencher uma coluna vazia. Leve as 52 cartas às quatro fundações, do ás ao rei de cada naipe. Use o monte para comprar cartas e toque nele de novo quando estiver vazio para reciclar o descarte.</p></details>
+</main>
+<script>
+'use strict';
+const suits = ['♠','♥','♣','♦'];
+const names = ['espadas','copas','paus','ouros'];
+const ranks = ['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+const storageKey = 'paciencia-klondike-v1';
+const $ = id => document.getElementById(id);
+const last = pile => pile.at(-1);
+const rank = id => id % 13 + 1;
+const suit = id => Math.floor(id / 13);
+const red = id => suit(id) % 2 === 1;
+
+function deal(draw) {
+  const stock = Array.from({length:52}, (_, id) => id);
+  for (let i = stock.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [stock[i], stock[j]] = [stock[j], stock[i]];
+  }
+  const columns = Array.from({length:7}, (_, i) =>
+    stock.splice(0, i + 1).map((id, j) => ({id, up:j === i})));
+  return {stock, columns, waste:[], bases:[[],[],[],[]], moves:0, draw};
+}
+
+function cardsAt(state, source) {
+  if (!source) return [];
+  if (source.type === 'column') {
+    const cards = state.columns[source.i].slice(source.j);
+    return cards.every(card => card.up) ? cards.map(card => card.id) : [];
+  }
+  const pile = source.type === 'waste' ? state.waste : state.bases[source.i];
+  return pile.length ? [last(pile)] : [];
+}
+
+function canMove(state, source, target) {
+  if (!source || (source.type === target.type && source.i === target.i)) return false;
+  const cards = cardsAt(state, source);
+  if (!cards.length) return false;
+  const id = cards[0];
+  if (target.type === 'base') {
+    return cards.length === 1 && suit(id) === target.i && rank(id) === state.bases[target.i].length + 1;
+  }
+  const end = last(state.columns[target.i]);
+  return end ? end.up && rank(end.id) === rank(id) + 1 && red(end.id) !== red(id) : rank(id) === 13;
+}
+
+function move(state, source, target) {
+  if (!canMove(state, source, target)) return false;
+  const cards = cardsAt(state, source);
+  if (source.type === 'column') {
+    const column = state.columns[source.i];
+    column.splice(source.j);
+    if (column.length) last(column).up = true;
+  } else {
+    (source.type === 'waste' ? state.waste : state.bases[source.i]).pop();
+  }
+  if (target.type === 'base') state.bases[target.i].push(cards[0]);
+  else state.columns[target.i].push(...cards.map(id => ({id, up:true})));
+  return true;
+}
+
+function buy(state) {
+  if (state.stock.length) {
+    for (let i = 0; i < state.draw && state.stock.length; i++) state.waste.push(state.stock.pop());
+  } else {
+    state.stock = state.waste.reverse();
+    state.waste = [];
+  }
+}
+
+let saved;
+try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
+let game = saved?.game ?? deal(1);
+let history = saved?.history ?? [];
+let selected = null;
+let hint = [];
+const same = (a,b) => a && b && a.type === b.type && a.i === b.i && a.j === b.j;
+const won = () => game.bases.every(pile => pile.length === 13);
+
+function save() {
+  try { localStorage.setItem(storageKey, JSON.stringify({game, history})); } catch {}
+}
+
+function refresh(message = '') {
+  save();
+  render(won() ? 'Você venceu! As 52 cartas chegaram às fundações.' : message);
+}
+
+function act(change) {
+  history.push(structuredClone(game));
+  game.moves++;
+  selected = null;
+  hint = [];
+  change();
+  refresh();
+}
+
+function choose(source, target) {
+  if (target && canMove(game, selected, target)) {
+    const from = selected;
+    act(() => move(game, from, target));
+    return;
+  }
+  hint = [];
+  if (!source && selected) render('Essa jogada não é permitida.');
+  else {
+    selected = same(selected, source) ? null : source;
+    render(selected ? 'Escolha a coluna ou fundação de destino.' : '');
+  }
+}
+
+function button(label, style, click, content, highlighted = false) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.className = style + (highlighted ? ' hint' : '');
+  element.setAttribute('aria-label', label);
+  if (click) element.onclick = click;
+  else element.disabled = true;
+  if (content instanceof Node) element.append(content);
+  else element.textContent = content;
+  return element;
+}
+
+function face(id, source, target, destinationHint = false) {
+  const text = document.createElement('span');
+  const corner = document.createElement('span');
+  corner.className = 'corner';
+  corner.textContent = ranks[rank(id)] + suits[suit(id)];
+  const pip = document.createElement('span');
+  pip.className = 'pip';
+  pip.textContent = suits[suit(id)];
+  text.append(corner, pip);
+  const style = 'card' + (red(id) ? ' red' : '') + (same(source, selected) ? ' selected' : '');
+  return button(ranks[rank(id)] + ' de ' + names[suit(id)], style,
+    () => choose(source, target), text, destinationHint || hint.some(item => same(item, source)));
+}
+
+function render(message) {
+  $('status').textContent = message;
+  $('moves').textContent = game.moves + (game.moves === 1 ? ' jogada' : ' jogadas');
+  $('draw').value = game.draw;
+  $('undo').disabled = !history.length;
+  $('hint').disabled = won();
+  const stock = button(game.stock.length ? 'Comprar cartas, ' + game.stock.length + ' no monte' : 'Reciclar descarte',
+    game.stock.length ? 'card back' : 'slot',
+    game.stock.length || game.waste.length ? () => act(() => buy(game)) : null,
+    game.stock.length ? '✦' : '↻', hint.some(item => item.type === 'stock'));
+  $('top').replaceChildren(stock,
+    game.waste.length ? face(last(game.waste), {type:'waste'}, null) : button('Descarte vazio','slot',null,'·'),
+    document.createElement('span'));
+  const hinted = target => hint.some(item => same(item, target));
+  game.bases.forEach((pile, i) => {
+    const base = {type:'base', i};
+    $('top').append(pile.length ? face(last(pile), base, base) :
+      button('Fundação de ' + names[i], 'slot', () => choose(null, base), suits[i], hinted(base)));
+  });
+  $('board').replaceChildren();
+  game.columns.forEach((cards, i) => {
+    const pile = document.createElement('div');
+    pile.className = 'pile column';
+    const target = {type:'column', i};
+    if (!cards.length) pile.append(button('Coluna vazia ' + (i + 1), 'slot', () => choose(null,target),'·',hinted(target)));
+    cards.forEach(({id, up}, j) => pile.append(up ?
+      face(id, {type:'column', i, j}, target, j === cards.length - 1 && hinted(target)) :
+      button('Carta virada','card back',null,'')));
+    $('board').append(pile);
+  });
+}
+
+function suggest() {
+  selected = null;
+  const sources = [{type:'waste'}];
+  game.columns.forEach((pile, i) => pile.forEach((card, j) => {
+    if (card.up) sources.push({type:'column', i, j});
+  }));
+  for (const type of ['base','column']) {
+    for (const source of sources) {
+      const count = type === 'base' ? 4 : 7;
+      for (let i = 0; i < count; i++) {
+        const target = {type,i};
+        if (type === 'column' && source.type === 'column' && source.j === 0 && !game.columns[i].length) continue;
+        if (canMove(game, source, target)) {
+          hint = [source,target];
+          render('Experimente mover a carta destacada para a pilha marcada.');
+          return;
+        }
+      }
+    }
+  }
+  hint = game.stock.length || game.waste.length ? [{type:'stock'}] : [];
+  render(hint.length ? 'Experimente usar o monte.' : 'Nenhuma jogada encontrada nas colunas ou no descarte.');
+}
+
+$('hint').onclick = suggest;
+$('undo').onclick = () => {
+  if (!history.length) return;
+  game = history.pop();
+  selected = null;
+  hint = [];
+  refresh('Jogada desfeita.');
+};
+function newGame(draw) {
+  game = deal(draw);
+  history = [];
+  selected = null;
+  hint = [];
+  refresh('Nova partida.');
+}
+$('new').onclick = () => {
+  if (!game.moves || won() || confirm('Começar uma nova partida e perder o progresso atual?')) newGame(game.draw);
+};
+$('draw').onchange = event => {
+  const draw = Number(event.target.value);
+  if (!game.moves || won() || confirm('Mudar a compra e começar uma nova partida?')) newGame(draw);
+  else event.target.value = game.draw;
+};
+refresh();
+</script>
+</html>
