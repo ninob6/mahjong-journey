@@ -9,7 +9,7 @@
 <main>
 <header><h1>Paciência</h1><p>Klondike <span aria-hidden="true">·</span> <span id="moves"></span></p></header>
 <div class="controls">
-<button id="new">Novo jogo</button><button id="restart">Reiniciar</button><button id="undo">Desfazer</button><button id="hint">Dica</button>
+<button id="new">Novo jogo</button><button id="restart">Reiniciar</button><button id="undo">Desfazer</button><button id="redo">Refazer</button><button id="hint">Dica</button>
 <select id="draw" aria-label="Cartas por compra"><option value="1">Comprar 1 carta</option><option value="3">Comprar 3 cartas</option></select>
 </div>
 <p id="status" role="status"></p>
@@ -123,13 +123,14 @@ const opened = saved?.game ? saved : deal(1);
 let game = opened.game;
 let solution = opened.solution;
 let history = opened.history ?? [];
+let future = opened.future ?? [];
 let selected = null;
 let hint = [];
 const same = (a,b) => a && b && a.type === b.type && a.i === b.i && a.j === b.j;
 const won = () => game.bases.every(pile => pile.length === 13);
 
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify({game, history, solution})); } catch {}
+  try { localStorage.setItem(storageKey, JSON.stringify({game, history, future, solution})); } catch {}
 }
 
 function refresh(message = '') {
@@ -139,6 +140,7 @@ function refresh(message = '') {
 
 function act(change) {
   history.push(structuredClone(game));
+  future = [];
   game.moves++;
   selected = null;
   hint = [];
@@ -191,6 +193,7 @@ function render(message) {
   $('moves').textContent = game.moves + (game.moves === 1 ? ' jogada' : ' jogadas');
   $('draw').value = game.draw;
   $('undo').disabled = !history.length;
+  $('redo').disabled = !future.length;
   $('restart').disabled = !history.length;
   $('hint').disabled = won();
   const stock = button(game.stock.length ? 'Comprar cartas, ' + game.stock.length + ' no monte' : 'Reciclar descarte',
@@ -266,14 +269,25 @@ function suggest() {
 $('hint').onclick = suggest;
 $('undo').onclick = () => {
   if (!history.length) return;
+  future.push(game);
   game = history.pop();
   selected = null;
   hint = [];
   refresh('Jogada desfeita.');
 };
+$('redo').onclick = () => {
+  if (!future.length) return;
+  history.push(game);
+  game = future.pop();
+  selected = null;
+  hint = [];
+  refresh('Jogada refeita.');
+};
+
 function newGame(draw) {
   ({game, solution} = deal(draw));
   history = [];
+  future = [];
   selected = null;
   hint = [];
   refresh('Nova partida com solução garantida.');
@@ -282,6 +296,7 @@ $('restart').onclick = () => {
   if (!history.length || !confirm('Voltar ao início desta partida?')) return;
   game = history[0];
   history = [];
+  future = [];
   selected = null;
   hint = [];
   refresh('Partida reiniciada.');
