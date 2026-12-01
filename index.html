@@ -33,15 +33,57 @@ const pictograms = new Map([
 let profile={unlocked:1,records:{},dim:true,sound:false},game, selected=null,hinted=[],modal=false,lastTick=Date.now();
 function mix(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function cfg(n){return configs[Math.min(n-1,configs.length-1)]}
-function geometry(n){let [w,h,extra]=cfg(n),a=[];function layer(x,y,ww,hh,z){for(let j=0;j<hh;j++)for(let i=0;i<ww;i++)a.push({id:a.length,x:x+i,y:y+j,z,face:''})}layer(0,0,w,h,0);if(extra){let ww=extra>=24?6:4,hh=extra>=24?4:extra/4;layer((w-ww)/2,(h-hh)/2,ww,hh,1);let left=extra-ww*hh;if(left){let ww2=left>=16?4:4,hh2=Math.min(4,left/ww2);layer((w-ww2)/2,(h-hh2)/2,ww2,hh2,2);left-=ww2*hh2;if(left)layer((w-4)/2,(h-left/4)/2,4,left/4,3)}}return a}
+const MAX_COLUMNS = 7;
+const MAX_ROWS = 5;
+// An even layer can always be cleared in pairs from its exposed edges.
+const LAYER_CAPACITY = MAX_COLUMNS * MAX_ROWS - 1;
+const LAYOUT_VERSION = 2;
+const STACK_CLEARANCE = 4;
+
+function geometry(level) {
+  const [width, height, extra] = cfg(level);
+  const total = width * height + extra;
+  const tiles = [];
+  const columns = Math.min(width, MAX_COLUMNS);
+  for (let offset = 0, z = 0; offset < total; offset += LAYER_CAPACITY, z++) {
+    const count = Math.min(total - offset, LAYER_CAPACITY);
+    const rows = Math.ceil(count / columns);
+    for (let row = 0; row < rows; row++) {
+      const rowWidth = Math.min(columns, count - row * columns);
+      for (let col = 0; col < rowWidth; col++) {
+        const x = level <= 2 ? col : (MAX_COLUMNS - rowWidth) / 2 + col;
+        const y = level <= 2 ? row : (MAX_ROWS - rows) / 2 + row;
+        tiles.push({id: tiles.length, x, y, z, face: ''});
+      }
+    }
+  }
+  return tiles;
+}
 function overlap(a,b){return Math.abs(a.x-b.x)<.999&&Math.abs(a.y-b.y)<.999}
 function free(t,a){let l=false,r=false;for(const b of a){if(b.id===t.id)continue;if(b.z>t.z&&overlap(t,b))return false;if(b.z===t.z&&Math.abs(b.y-t.y)<.999){if(Math.abs(b.x-t.x+1)<.001)l=true;if(Math.abs(b.x-t.x-1)<.001)r=true}}return !(l&&r)}
 function available(a){return a.filter(t=>free(t,a))}
 function pairList(a){let groups={};for(const t of available(a))(groups[t.face]??=[]).push(t);let out=[];for(const g of Object.values(groups))for(let i=0;i<g.length;i++)for(let j=i+1;j<g.length;j++)out.push([g[i].id,g[j].id]);return out}
-function assign(a){let fpool=mix(faces).slice(0,36),solution=null;for(let attempt=0;attempt<30&&!solution;attempt++){let work=[...a],seq=[];while(work.length){let f=mix(available(work));if(f.length<2)break;let p=f.slice(0,2),ids=new Set(p.map(t=>t.id));seq.push(p.map(t=>t.id));work=work.filter(t=>!ids.has(t.id))}if(!work.length)solution=seq}if(!solution){let work=[...a],seq=[],mid=(Math.min(...a.map(t=>t.x))+Math.max(...a.map(t=>t.x)))/2;while(work.length){let f=mix(available(work)),pair;for(let t of f){let u=f.find(v=>v.id!==t.id&&v.z===t.z&&v.y===t.y&&Math.abs(t.x+v.x-2*mid)<.001);if(u){pair=[t.id,u.id];break}}if(!pair)break;seq.push(pair);work=work.filter(t=>!pair.includes(t.id))}if(!work.length)solution=seq}if(!solution)return null;let assigned=new Map();solution.forEach((p,i)=>p.forEach(id=>assigned.set(id,fpool[i%fpool.length])));return {tiles:a.map(t=>({...t,face:assigned.get(t.id)})),solution}}
+function assign(a){let fpool=mix(faces).slice(0,36),solution=null;for(let attempt=0;attempt<30&&!solution;attempt++){let work=[...a],seq=[];while(work.length){let f=mix(available(work));if(f.length<2)break;let p=f.slice(0,2),ids=new Set(p.map(t=>t.id));seq.push(p.map(t=>t.id));work=work.filter(t=>!ids.has(t.id))}if(!work.length)solution=seq}if(!solution){
+  let work=[...a];
+  const sequence=[];
+  while(work.length){
+    const top=Math.max(...work.map(tile=>tile.z));
+    const candidates=mix(available(work));
+    const topTiles=candidates.filter(tile=>tile.z===top);
+    const pair=(topTiles.length>=2?topTiles:candidates).slice(0,2).map(tile=>tile.id);
+    if(pair.length<2)break;
+    sequence.push(pair);
+    work=work.filter(tile=>!pair.includes(tile.id));
+  }
+  if(!work.length)solution=sequence;
+}if(!solution)return null;let assigned=new Map();solution.forEach((p,i)=>p.forEach(id=>assigned.set(id,fpool[i%fpool.length])));return {tiles:a.map(t=>({...t,face:assigned.get(t.id)})),solution}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify({profile,game}))}catch(e){}}
-function start(n,reset=false){const a=assign(geometry(n));game={level:n,initial:a.tiles.map(t=>({...t})),initialSolution:a.solution,tiles:a.tiles,solution:a.solution,history:[],seconds:0,assists:0,won:false};selected=null;hinted=[];lastTick=Date.now();save();render();notice('Encontre dois símbolos iguais que estejam livres.');closeDialog()}
-function restore(){try{let d=JSON.parse(localStorage.getItem(KEY));if(d?.profile)profile={...profile,...d.profile};if(d?.game?.tiles&&Array.isArray(d.game.initial)&&d.game.initial.length&&Number.isInteger(d.game.level)&&d.game.level>=1)game=d.game}catch(e){}if(!game)start(1);else{render();if(game.won)victory(false)}}
+function start(n,reset=false){const a=assign(geometry(n));game={level:n,layoutVersion:LAYOUT_VERSION,initial:a.tiles.map(t=>({...t})),initialSolution:a.solution,tiles:a.tiles,solution:a.solution,history:[],seconds:0,assists:0,won:false};selected=null;hinted=[];lastTick=Date.now();save();render();notice('Encontre dois símbolos iguais que estejam livres.');closeDialog()}
+function restore(){try{let d=JSON.parse(localStorage.getItem(KEY));if(d?.profile)profile={...profile,...d.profile};if(d?.game?.tiles&&Array.isArray(d.game.initial)&&d.game.initial.length&&Number.isInteger(d.game.level)&&d.game.level>=1)game=d.game}catch(e){}if(!game)start(1);
+  else if(!game.won && game.level>2 && game.layoutVersion!==LAYOUT_VERSION){
+    start(game.level);
+    notice('O nível foi reiniciado com o tabuleiro empilhado.');
+  }else{render();if(game.won)victory(false)}}
 function shape(face) {
   const pictogram = pictograms.get(face);
   if (pictogram) {
@@ -57,7 +99,7 @@ function faceName(face) {
   if (face === 'h白') return 'Dragão branco';
   return pictograms.get(face)?.[1] || (face[0] === 'd' ? 'Círculos ' : 'Bambus ') + face.slice(1);
 }
-function render(){if(!game)return;let a=game.tiles,base=game.initial,[w,h]=cfg(game.level),maxZ=Math.max(...base.map(t=>t.z)),arena=$('arena'),margin=14,step=Math.max(6,Math.min((arena.clientWidth-margin*2)/(w+.18*maxZ+.15),(arena.clientHeight-margin*2)/(h*1.2+.18*maxZ+.16))),bw=w*step+maxZ*step*.18+3,bh=h*step*1.2+maxZ*step*.18+5;let board=$('board');board.style.width=bw+'px';board.style.height=bh+'px';board.replaceChildren();let f=new Set(available(a).map(t=>t.id));for(const t of [...a].sort((a,b)=>a.z-b.z||a.y-b.y||a.x-b.x)){let b=document.createElement('button');b.className='tile'+(!f.has(t.id)&&profile.dim?' blocked':'')+(selected===t.id?' selected':'')+(hinted.includes(t.id)?' hint':'');b.style.cssText=`width:${step*.96}px;height:${step*1.15}px;left:${(t.x+t.z*.18)*step}px;top:${(t.y*1.2+(maxZ-t.z)*.18)*step}px;z-index:${1+t.z*100+Math.round(t.y*2)}`;b.setAttribute('aria-label',faceName(t.face)+(f.has(t.id)?', livre':', bloqueada'));b.innerHTML=shape(t.face);b.onclick=()=>choose(t.id,b);board.append(b)}$('remaining').textContent=a.length;$('pairs').textContent=pairList(a).length;$('levelLabel').textContent='Nível '+game.level;$('difficulty').textContent=cfg(game.level)[3];$('progress').style.width=(100*(1-a.length/base.length))+'%';$('undo').disabled=!game.history.length||game.won;$('hint').disabled=!a.length;$('shuffle').disabled=!a.length;clock()}
+function render(){if(!game)return;let a=game.tiles,base=game.initial,[originalWidth,originalHeight]=cfg(game.level),w=MAX_COLUMNS,h=MAX_ROWS,offsetX=game.level<=2?(w-originalWidth)/2:0,offsetY=game.level<=2?(h-originalHeight)/2:0,maxZ=Math.max(...base.map(t=>t.z)),arena=$('arena'),shift=.08,margin=14,step=Math.max(6,Math.min((arena.clientWidth-margin*2)/(w+shift*STACK_CLEARANCE+.15),(arena.clientHeight-margin*2)/(h*1.2+shift*STACK_CLEARANCE+.16))),bw=w*step+maxZ*step*shift+3,bh=h*step*1.2+maxZ*step*shift+5;let board=$('board');board.style.width=bw+'px';board.style.height=bh+'px';board.replaceChildren();let f=new Set(available(a).map(t=>t.id));for(const t of [...a].sort((a,b)=>a.z-b.z||a.y-b.y||a.x-b.x)){let b=document.createElement('button');b.className='tile'+(!f.has(t.id)&&profile.dim?' blocked':'')+(selected===t.id?' selected':'')+(hinted.includes(t.id)?' hint':'');b.style.cssText=`width:${step*.96}px;height:${step*1.15}px;left:${(t.x+offsetX+t.z*shift)*step}px;top:${((t.y+offsetY)*1.2+(maxZ-t.z)*shift)*step}px;z-index:${1+t.z*100+Math.round(t.y*2)}`;b.setAttribute('aria-label',faceName(t.face)+(f.has(t.id)?', livre':', bloqueada'));b.innerHTML=shape(t.face);b.onclick=()=>choose(t.id,b);board.append(b)}$('remaining').textContent=a.length;$('pairs').textContent=pairList(a).length;$('levelLabel').textContent='Nível '+game.level;$('difficulty').textContent=cfg(game.level)[3];$('progress').style.width=(100*(1-a.length/base.length))+'%';$('undo').disabled=!game.history.length||game.won;$('hint').disabled=!a.length;$('shuffle').disabled=!a.length;clock()}
 function notice(s){$('notice').textContent=s}
 function beep(){if(!profile.sound)return;try{let ctx=new(window.AudioContext||window.webkitAudioContext)(),o=ctx.createOscillator(),g=ctx.createGain();o.type='sine';o.frequency.value=520;g.gain.setValueAtTime(.06,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.001,ctx.currentTime+.13);o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+.14);o.onended=()=>ctx.close()}catch(e){}}
 function choose(id,b){if(game.won)return;let t=game.tiles.find(x=>x.id===id);if(!t||!free(t,game.tiles)){b.classList.add('shake');notice('Esta peça ainda está bloqueada.');return}hinted=[];if(selected===id){selected=null;render();return}let prev=game.tiles.find(x=>x.id===selected);if(!prev||prev.face!==t.face){selected=id;render();notice(prev?'Símbolos diferentes. Selecione o par correspondente.':'Selecione outra peça igual.');return}game.history.push({tiles:game.tiles,solution:game.solution});game.tiles=game.tiles.filter(x=>x.id!==id&&x.id!==prev.id);selected=null;beep();save();render();if(!game.tiles.length){victory(true);return}notice(pairList(game.tiles).length?'Par encontrado!':'Não há pares livres. Desfaça uma jogada ou embaralhe.');}
@@ -68,11 +110,11 @@ setInterval(()=>{let now=Date.now(),d=Math.floor((now-lastTick)/1000);if(d>0){la
 function undo(){let h=game.history.pop();if(!h)return;game.tiles=h.tiles;game.solution=h.solution;selected=null;hinted=[];save();render();notice('Última ação desfeita.');}
 function hint(){let pairs=pairList(game.tiles);if(!pairs.length){notice('Não há pares disponíveis. Embaralhe ou desfaça.');return}let valid=new Set(game.tiles.map(t=>t.id));let original=game.solution.find(p=>p.every(id=>valid.has(id))&&pairs.some(q=>q.includes(p[0])&&q.includes(p[1])));hinted=original||pairs[0];selected=null;game.assists++;save();render();notice('As duas peças destacadas formam um par.');}
 function shuffle(){let a=assign(game.tiles);if(!a){let fresh=assign(geometry(game.level)),remove=new Set(fresh.solution.slice(0,(fresh.tiles.length-game.tiles.length)/2).flat()),positions=fresh.tiles.filter(t=>!remove.has(t.id));a=assign(positions.map((t,i)=>({...t,id:game.tiles[i].id})));if(!a){notice('Não foi possível embaralhar. Desfaça uma jogada.');return}}game.history.push({tiles:game.tiles,solution:game.solution});game.tiles=a.tiles;game.solution=a.solution;game.assists++;selected=null;hinted=[];save();render();notice('Peças reorganizadas. Há uma sequência de solução.');}
-function restart(){show('Reiniciar nível?','<p>O progresso da partida atual será perdido. O tabuleiro original será mantido.</p>',[['Reiniciar',()=>{game.tiles=game.initial.map(t=>({...t}));game.solution=game.initialSolution;game.history=[];game.seconds=0;game.assists=0;game.won=false;selected=null;hinted=[];save();closeDialog();render();notice('Partida reiniciada.')},'primary'],['Cancelar',closeDialog]])}
+function restart(){show('Reiniciar nível?','<p>O progresso da partida atual será perdido. O tabuleiro original será mantido.</p>',[['Reiniciar',()=>{if(game.level>2 && game.layoutVersion!==LAYOUT_VERSION){start(game.level);return}game.tiles=game.initial.map(t=>({...t}));game.solution=game.initialSolution;game.history=[];game.seconds=0;game.assists=0;game.won=false;selected=null;hinted=[];save();closeDialog();render();notice('Partida reiniciada.')},'primary'],['Cancelar',closeDialog]])}
 function show(title,content,buttons){modal=true;$('dialogTitle').textContent=title;$('dialogContent').innerHTML=content;$('dialogActions').replaceChildren();for(let [label,fn,style] of buttons){let b=document.createElement('button');b.textContent=label;b.className=style||'secondary';b.onclick=fn;$('dialogActions').append(b)}$('overlay').hidden=false}
 function closeDialog(){modal=false;$('overlay').hidden=true;lastTick=Date.now()}
 function levels(){let max=Math.max(12,profile.unlocked);show('Escolha um nível',`<p>Níveis desbloqueados: ${profile.unlocked}. Conclua uma partida para avançar.</p><div class="levelgrid">${Array.from({length:max},(_,i)=>`<button class="secondary ${game.level===i+1?'current':''}" data-level="${i+1}" ${i+1>profile.unlocked?'disabled':''}>${i+1}${profile.records[i+1]?' ✓':''}</button>`).join('')}</div>`,[['Continuar partida',closeDialog]]);document.querySelectorAll('[data-level]').forEach(b=>b.onclick=()=>{let n=+b.dataset.level;if(n===game.level&&!game.won){closeDialog();return}show('Jogar nível '+n,'<p>Uma nova partida substituirá o tabuleiro atual.</p>',[['Jogar',()=>start(n),'primary'],['Cancelar',levels]])})}
-function help(){show('Como jogar','<p>Remova todas as peças formando pares com símbolos idênticos. Uma peça está livre quando não possui outra sobre ela e tem pelo menos um dos lados (esquerdo ou direito) desocupado.</p><p>As peças bloqueadas aparecem escurecidas por padrão. Priorize os pares que liberam outras peças. Dicas, desfazer e embaralhar ajudam quando você fica sem opções.</p><p>Os níveis começam com 16 peças e evoluem até 144, em até quatro camadas. Cada partida é gerada com uma solução inicial possível.</p>',[['Voltar ao jogo',closeDialog,'primary']])}
+function help(){show('Como jogar','<p>Remova todas as peças formando pares com símbolos idênticos. Uma peça está livre quando não possui outra sobre ela e tem pelo menos um dos lados (esquerdo ou direito) desocupado.</p><p>As peças bloqueadas aparecem escurecidas por padrão. Priorize os pares que liberam outras peças. Dicas, desfazer e embaralhar ajudam quando você fica sem opções.</p><p>Os níveis começam com 16 peças e evoluem até 144, em até cinco camadas, numa base de até 7 colunas por 5 linhas. Cada partida é gerada com uma solução inicial possível.</p>',[['Voltar ao jogo',closeDialog,'primary']])}
 function settings(){show('Configurações',`<label class="setting">Escurecer peças bloqueadas<input type="checkbox" id="dim" ${profile.dim?'checked':''}></label><label class="setting">Som ao combinar<input type="checkbox" id="sound" ${profile.sound?'checked':''}></label><p>Seu progresso é salvo neste navegador ou na instalação local.</p>`,[['Voltar ao jogo',closeDialog,'primary']]);$('dim').onchange=e=>{profile.dim=e.target.checked;save();render()};$('sound').onchange=e=>{profile.sound=e.target.checked;save()}}
 $('hint').onclick=hint;$('undo').onclick=undo;$('shuffle').onclick=shuffle;$('restart').onclick=restart;$('levels').onclick=levels;$('help').onclick=help;$('settings').onclick=settings;function boot(){try{restore();$('startup').hidden=true}catch(e){console.error('Falha ao iniciar Mahjong:',e);$('startupTitle').textContent='Não foi possível iniciar';$('startupMessage').textContent='Tente novamente para criar uma nova partida. Se o problema persistir, abra o jogo no Safari.';$('retryStart').hidden=false;$('startup').hidden=false}}
 $('retryStart').onclick=()=>{game=null;try{localStorage.removeItem(KEY)}catch(e){}boot()};
