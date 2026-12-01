@@ -4,7 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Paciência · Klondike</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#234956,#101f30 80%);color:#fcf4df;font:16px system-ui,sans-serif;min-height:100vh}main{max-width:850px;margin:auto;padding:clamp(12px,3vw,32px)}header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}h1{font:clamp(36px,8vw,58px) Georgia,serif;margin:0;color:#ffe4ac}header p{margin:0;color:#c4dae0}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}button,select{font:inherit;cursor:pointer} .controls button,.controls select,footer button{min-height:42px;border:1px solid #7a98a1;border-radius:8px;background:#203a49;color:#fff7e4;padding:6px 10px}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #ffcd72;outline-offset:2px}.table{--gap:clamp(4px,1.5vw,14px);--step:clamp(19px,3.5vw,32px);--hidden:clamp(9px,1.7vw,17px);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--gap);align-items:start}.top{margin-bottom:clamp(15px,4vw,32px)}.pile{position:relative;min-width:0}.card,.slot{display:block;width:100%;aspect-ratio:5/7;border-radius:clamp(4px,1vw,10px);padding:0}.slot{border:1px dashed #91aab0;background:#112b3966;color:#bfd5d9;font-size:clamp(16px,4vw,36px)}.card{touch-action:manipulation;border:1px solid #dacdaf;background:#fff8e8;color:#172839;box-shadow:0 2px 5px #090e1b80;position:relative;text-align:left;font: bold clamp(12px,2.6vw,23px) Georgia,serif}.card.red{color:#a62542}.corner{position:absolute;top:3px;left:4px;white-space:nowrap}.pip{display:block;text-align:center;font-size:clamp(18px,5vw,43px)}.back{border:2px solid #ead7a9;background:repeating-linear-gradient(135deg,#33456e 0 5px,#435881 5px 9px);color:#fff0c0;text-align:center;font-size:clamp(17px,4vw,36px)}.column .card+.card{margin-top:calc(var(--step) - (100% * 1.4))}.column .back+.card{margin-top:calc(var(--hidden) - (100% * 1.4))}.column .card{z-index:1}.selected,.hint{outline:3px solid #ffc15f;outline-offset:-3px}.hint{outline-style:dashed}#status{min-height:1.5em;color:#ffe4ac;margin:14px 0}.help{color:#cee0e5;margin-top:20px}summary{cursor:pointer}.help p{max-width:60ch;line-height:1.5}footer{margin-top:24px;padding:16px 0;border-top:1px solid #7a98a166}#reload-status{color:#ffe4ac;margin:8px 0 0}#reload-status:empty{display:none}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#234956,#101f30 80%);color:#fcf4df;font:16px system-ui,sans-serif;min-height:100vh}main{max-width:850px;margin:auto;padding:clamp(12px,3vw,32px)}header{display:flex;align-items:end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px}h1{font:clamp(36px,8vw,58px) Georgia,serif;margin:0;color:#ffe4ac}header p{margin:0;color:#c4dae0}.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}button,select{font:inherit;cursor:pointer} .controls button,.controls select,footer button{min-height:42px;border:1px solid #7a98a1;border-radius:8px;background:#203a49;color:#fff7e4;padding:6px 10px}button:disabled{opacity:.5;cursor:default}button:focus-visible,select:focus-visible{outline:3px solid #ffcd72;outline-offset:2px}.table{--gap:clamp(4px,1.5vw,14px);--step:clamp(19px,3.5vw,32px);--hidden:clamp(9px,1.7vw,17px);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:var(--gap);align-items:start}.top{margin-bottom:clamp(15px,4vw,32px)}.pile{position:relative;min-width:0}.card,.slot{display:block;width:100%;aspect-ratio:5/7;border-radius:clamp(4px,1vw,10px);padding:0}.slot{border:1px dashed #91aab0;background:#112b3966;color:#bfd5d9;font-size:clamp(16px,4vw,36px)}.card{touch-action:manipulation;border:1px solid #dacdaf;background:#fff8e8;color:#172839;box-shadow:0 2px 5px #090e1b80;position:relative;text-align:left;font: bold clamp(12px,2.6vw,23px) Georgia,serif}.card.red{color:#a62542}.corner{position:absolute;top:3px;left:4px;white-space:nowrap}.pip{display:block;text-align:center;font-size:clamp(18px,5vw,43px)}.back{border:2px solid #ead7a9;background:repeating-linear-gradient(135deg,#33456e 0 5px,#435881 5px 9px);color:#fff0c0;text-align:center;font-size:clamp(17px,4vw,36px)}.column .card+.card{margin-top:calc(var(--step) - (100% * 1.4))}.column .back+.card{margin-top:calc(var(--hidden) - (100% * 1.4))}.column .card{z-index:1}.selected,.hint{outline:3px solid #ffc15f;outline-offset:-3px}.hint{outline-style:dashed}#status{min-height:1.5em;color:#ffe4ac;margin:14px 0}.help{color:#cee0e5;margin-top:20px}summary{cursor:pointer}.help p{max-width:60ch;line-height:1.5}footer{margin-top:24px;padding:16px 0;border-top:1px solid #7a98a166}#reload-status{color:#ffe4ac;margin:8px 0 0}#reload-status:empty{display:none}dialog{width:min(92vw,32rem);border:1px solid #7a98a1;border-radius:12px;background:#203a49;color:#fff7e4;padding:16px}dialog::backdrop{background:#091321bb}dialog textarea{width:100%;min-height:8rem;font:14px monospace;margin-bottom:8px}dialog p{margin:0 0 8px}
 </style>
 <main>
 <header><h1>Paciência</h1><p>Klondike <span aria-hidden="true">·</span> <span id="moves"></span></p></header>
@@ -19,7 +19,15 @@
 <details class="help"><summary>Como jogar</summary><p>Toque ou clique em uma carta e depois no destino. Para enviar uma carta à fundação do seu naipe, dê dois cliques ou toques rápidos nela. Nas colunas, monte sequências em ordem decrescente alternando as cores. Só um rei pode preencher uma coluna vazia. Leve as 52 cartas às quatro fundações, do ás ao rei de cada naipe. Use o monte para comprar cartas e toque nele de novo quando estiver vazio para reciclar o descarte.</p><p>Toda nova partida tem uma solução. No modo Desafio, as cartas são embaralhadas e várias colunas exigem reorganização para liberar cartas escondidas. Tranquilo usa a distribuição mais simples. A dica indica o próximo passo quando a mesa coincide com a solução gerada. Em outras posições, ela sugere uma jogada legal. Use Reiniciar para voltar à distribuição original.</p></details>
 <footer>
 <button id="reload" type="button">Recarregar Tudo</button>
+<button id="report" type="button">Relatório da partida</button>
 <p id="reload-status" role="status"></p>
+<dialog id="report-dialog" aria-label="Relatório da partida">
+<p>Copie este relatório para compartilhar a distribuição e as jogadas da partida salva.</p>
+<textarea id="report-text" aria-label="Dados da partida salva" readonly></textarea>
+<div class="controls"><button id="copy-report" type="button">Copiar relatório</button>
+<form method="dialog"><button>Fechar</button></form></div>
+<p id="report-status" role="status"></p>
+</dialog>
 </footer>
 </main>
 <script>
@@ -429,6 +437,57 @@ $('restart').onclick = () => {
   hint = [];
   refresh('Partida reiniciada.');
 };
+function matchReport() {
+  const initial = history[0] ?? game;
+  const moves = [...history, game].slice(1).map((after, index) => {
+    const before = history[index];
+    if (before.stock.length !== after.stock.length) return before.stock.length ? 'compra' : 'reciclagem';
+
+    const piles = state => [
+      ['descarte', state.waste],
+      ...state.columns.map((pile, i) => ['coluna ' + (i + 1), pile.map(card => card.id)]),
+      ...state.bases.map((pile, i) => ['fundação ' + suits[i], pile])
+    ];
+    const previousPiles = piles(before);
+    let from, to, cards;
+    piles(after).forEach(([name, pile], i) => {
+      const previous = previousPiles[i][1];
+      if (pile.length < previous.length) {
+        from = name;
+        cards = previous.slice(pile.length).map(id => ranks[rank(id)] + suits[suit(id)]);
+      }
+      if (pile.length > previous.length) to = name;
+    });
+    return {from, to, cards};
+  });
+  return {
+    draw:initial.draw,
+    challengeId:initial.challengeId ?? null,
+    won:won(),
+    initialStock:initial.stock,
+    initialColumns:initial.columns.map(pile => pile.map(card => card.id)),
+    referenceMoves:solution?.length ?? null,
+    moves
+  };
+}
+
+$('report').onclick = () => {
+  $('report-text').value = JSON.stringify(matchReport());
+  $('report-status').textContent = '';
+  $('report-dialog').showModal();
+};
+$('copy-report').onclick = async () => {
+  const report = $('report-text');
+  try {
+    await navigator.clipboard.writeText(report.value);
+    $('report-status').textContent = 'Relatório copiado.';
+  } catch {
+    report.focus();
+    report.select();
+    $('report-status').textContent = 'Use a opção Copiar do dispositivo.';
+  }
+};
+
 $('reload').onclick = async () => {
   const button = $('reload');
   const status = $('reload-status');
