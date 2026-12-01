@@ -10,12 +10,13 @@
 <header><h1>Paciência</h1><p>Klondike <span aria-hidden="true">·</span> <span id="moves"></span></p></header>
 <div class="controls">
 <button id="new">Novo jogo</button><button id="restart">Reiniciar</button><button id="undo">Desfazer</button><button id="redo">Refazer</button><button id="hint">Dica</button>
+<select id="difficulty" aria-label="Dificuldade da próxima partida"><option value="challenge">Desafio</option><option value="relaxed">Tranquilo</option></select>
 <select id="draw" aria-label="Cartas por compra"><option value="1">Comprar 1 carta</option><option value="3">Comprar 3 cartas</option></select>
 </div>
 <p id="status" role="status"></p>
 <div id="top" class="table top" aria-label="Monte, descarte e fundações"></div>
 <div id="board" class="table" aria-label="Sete colunas de cartas"></div>
-<details class="help"><summary>Como jogar</summary><p>Toque ou clique em uma carta e depois no destino. Para enviar uma carta à fundação do seu naipe, dê dois cliques ou toques rápidos nela. Nas colunas, monte sequências em ordem decrescente alternando as cores. Só um rei pode preencher uma coluna vazia. Leve as 52 cartas às quatro fundações, do ás ao rei de cada naipe. Use o monte para comprar cartas e toque nele de novo quando estiver vazio para reciclar o descarte.</p><p>Toda nova partida tem uma solução. A dica indica o próximo passo quando a mesa coincide com a solução gerada. Em outras posições, ela sugere uma jogada legal. Use Reiniciar para voltar à distribuição original.</p></details>
+<details class="help"><summary>Como jogar</summary><p>Toque ou clique em uma carta e depois no destino. Para enviar uma carta à fundação do seu naipe, dê dois cliques ou toques rápidos nela. Nas colunas, monte sequências em ordem decrescente alternando as cores. Só um rei pode preencher uma coluna vazia. Leve as 52 cartas às quatro fundações, do ás ao rei de cada naipe. Use o monte para comprar cartas e toque nele de novo quando estiver vazio para reciclar o descarte.</p><p>Toda nova partida tem uma solução. No modo Desafio, você precisa liberar cartas entre as colunas. Tranquilo usa a distribuição mais simples. A dica indica o próximo passo quando a mesa coincide com a solução gerada. Em outras posições, ela sugere uma jogada legal. Use Reiniciar para voltar à distribuição original.</p></details>
 </main>
 <script>
 'use strict';
@@ -71,6 +72,58 @@ function deal(draw) {
   return {game, solution};
 }
 
+function challengeDeal(draw) {
+  let best;
+  let mostBlockers = 0;
+  let attempts = 0;
+  do {
+    attempts++;
+    const {game, solution} = deal(draw);
+    const columnSteps = game.columns.map((_, i) =>
+      solution.flatMap((step, index) => step.source?.type === 'column' && step.source.i === i ? [index] : []));
+    const candidates = [];
+    game.columns.forEach((pile, from) => {
+      if (pile.length < 2) return;
+      const lower = last(pile).id;
+      const blocker = pile.at(-2).id;
+      if (suit(lower) !== suit(blocker)) return;
+
+      const [, blockerStep] = columnSteps[from];
+      game.columns.forEach((destination, to) => {
+        const support = last(destination).id;
+        if (columnSteps[to][0] <= blockerStep ||
+            rank(support) !== rank(blocker) + 1 || red(support) === red(blocker)) return;
+        candidates.push({from, to, blockerStep});
+      });
+    });
+
+    const used = new Set();
+    const opening = [];
+    for (const {from, to, blockerStep} of candidates) {
+      if (used.has(from) || used.has(to)) continue;
+      used.add(from);
+      used.add(to);
+      const pile = game.columns[from];
+      const destination = game.columns[to];
+      const topIndex = pile.length - 1;
+      const lower = pile[topIndex];
+      const blocker = pile[topIndex - 1];
+      pile[topIndex] = {...blocker, up:true};
+      pile[topIndex - 1] = {...lower, up:false};
+
+      // Park the blocker on the other column until its foundation is ready.
+      opening.push({source:{type:'column', i:from, j:topIndex}, target:{type:'column', i:to}});
+      solution[columnSteps[from][0]].source.j--;
+      solution[blockerStep].source = {type:'column', i:to, j:destination.length};
+    }
+    if (opening.length > mostBlockers) {
+      mostBlockers = opening.length;
+      best = {game, solution:[...opening, ...solution]};
+    }
+  } while (!best || (mostBlockers < 2 && attempts < 512));
+  return best;
+}
+
 function cardsAt(state, source) {
   if (!source) return [];
   if (source.type === 'column') {
@@ -119,7 +172,8 @@ function buy(state) {
 
 let saved;
 try { saved = JSON.parse(localStorage.getItem(storageKey)); } catch {}
-const opened = saved?.game ? saved : deal(1);
+const opened = saved?.game ? saved : challengeDeal(1);
+let difficulty = opened.difficulty ?? 'challenge';
 let game = opened.game;
 let solution = opened.solution;
 let history = opened.history ?? [];
@@ -131,7 +185,7 @@ const same = (a,b) => a && b && a.type === b.type && a.i === b.i && a.j === b.j;
 const won = () => game.bases.every(pile => pile.length === 13);
 
 function save() {
-  try { localStorage.setItem(storageKey, JSON.stringify({game, history, future, solution})); } catch {}
+  try { localStorage.setItem(storageKey, JSON.stringify({game, history, future, solution, difficulty})); } catch {}
 }
 
 function refresh(message = '') {
@@ -206,6 +260,7 @@ function render(message) {
   $('status').textContent = message;
   $('moves').textContent = game.moves + (game.moves === 1 ? ' jogada' : ' jogadas');
   $('draw').value = game.draw;
+  $('difficulty').value = difficulty;
   $('undo').disabled = !history.length;
   $('redo').disabled = !future.length;
   $('restart').disabled = !history.length;
@@ -255,6 +310,7 @@ function suggest() {
   if (step) {
     hint = step.type === 'stock' ? [step] : [step.source, step.target];
     render(step.type === 'stock' ? 'Use o monte para seguir a solução.' :
+      step.target.type === 'column' ? 'Mova a carta destacada para a coluna marcada.' :
       'Mova a carta destacada para a fundação marcada.');
     return;
   }
@@ -299,7 +355,7 @@ $('redo').onclick = () => {
 };
 
 function newGame(draw) {
-  ({game, solution} = deal(draw));
+  ({game, solution} = difficulty === 'challenge' ? challengeDeal(draw) : deal(draw));
   history = [];
   future = [];
   selected = null;
@@ -317,6 +373,11 @@ $('restart').onclick = () => {
 };
 $('new').onclick = () => {
   if (!game.moves || won() || confirm('Começar uma nova partida e perder o progresso atual?')) newGame(game.draw);
+};
+$('difficulty').onchange = event => {
+  difficulty = event.target.value;
+  save();
+  render('A dificuldade escolhida vale para o próximo jogo.');
 };
 $('draw').onchange = event => {
   const draw = Number(event.target.value);
